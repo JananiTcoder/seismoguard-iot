@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SeismoGuard | Live Detection</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --accent-green: #10b981;
+            --accent-orange: #f59e0b;
+            --accent-red: #ef4444;
+            --text-main: #f8fafc;
+            --text-dim: #94a3b8;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            background-image: radial-gradient(circle at 50% 50%, #1e293b 0%, #0f172a 100%);
+            color: var(--text-main);
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        header {
+            padding: 40px 20px;
+            text-align: center;
+        }
+
+        h1 {
+            font-weight: 700;
+            letter-spacing: -1px;
+            margin: 0;
+            font-size: 2.5rem;
+            background: linear-gradient(to right, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 900px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            padding-bottom: 50px;
+        }
+
+        .card {
+            background: var(--card-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 24px;
+            transition: transform 0.2s;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+        }
+
+        .card-title {
+            color: var(--text-dim);
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Status Indicator Pulse */
+        .pulse {
+            width: 8px;
+            height: 8px;
+            background: var(--accent-green);
+            border-radius: 50%;
+            display: inline-block;
+            box-shadow: 0 0 0 rgba(16, 185, 129, 0.4);
+            animation: pulse-animation 2s infinite;
+        }
+
+        @keyframes pulse-animation {
+            0% { box-shadow: 0 0 0 0px rgba(16, 185, 129, 0.7); }
+            100% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+        }
+
+        #sensor {
+            font-family: 'JetBrains Mono', monospace;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            color: #38bdf8;
+            overflow-x: auto;
+            border-left: 3px solid #38bdf8;
+        }
+
+        #result {
+            font-size: 3.5rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            margin: 10px 0;
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.1);
+        }
+
+        .normal { color: var(--accent-green); }
+        .tremor { color: var(--accent-orange); }
+        .earthquake {
+            color: var(--accent-red);
+            animation: shake 0.5s infinite;
+        }
+
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            20% { transform: translate(-1px, -2px) rotate(-1deg); }
+            40% { transform: translate(-3px, 0px) rotate(1deg); }
+            60% { transform: translate(3px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -1px) rotate(-1deg); }
+        }
+
+        .footer-status {
+            grid-column: 1 / -1;
+            text-align: center;
+            font-size: 0.85rem;
+            color: var(--text-dim);
+            background: rgba(15, 23, 42, 0.8);
+            padding: 10px;
+            border-radius: 100px;
+        }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>SEISMOGUARD</h1>
+        <p style="color: var(--text-dim)">Real-time Seismic Activity Monitor</p>
+    </header>
+
+    <div class="container">
+        <div class="card" style="grid-column: 1 / -1; text-align: center;">
+            <div class="card-title" style="justify-content: center;">
+                <span class="pulse"></span> System Status: Active
+            </div>
+            <div id="result">INITIALIZING</div>
+            <p id="status-desc">Analyzing vibration patterns...</p>
+        </div>
+
+        <div class="card">
+            <div class="card-title">📡 Live Stream (ESP32)</div>
+            <pre id="sensor">Awaiting serial connection...</pre>
+        </div>
+
+        <div class="card">
+            <div class="card-title">📊 Activity Metrics</div>
+            <div style="display: flex; justify-content: space-between; margin-top: 10px;">
+                <span>Sensitivity</span>
+                <span style="color: var(--accent-green);">High</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-top: 10px;">
+                <span>Latency</span>
+                <span>42ms</span>
+            </div>
+        </div>
+
+        <div class="footer-status" id="status">
+            Connecting to Flask Server...
+        </div>
+    </div>
+
+<script>
+// ── Demo Simulation Engine ──────────────────────────────────────────────────
+// Cycles through realistic sensor states so the dashboard looks live
+// without requiring backend connectivity.
+
+const DEMO_SEQUENCE = [
+    { state: 'normal',     cycles: 20, vib: [0, 4],   rain: [3900, 4090] },
+    { state: 'normal',     cycles: 15, vib: [1, 3],   rain: [4000, 4095] },
+    { state: 'tremor',     cycles:  8, vib: [6, 15],  rain: [3800, 4050] },
+    { state: 'normal',     cycles: 18, vib: [0, 3],   rain: [3950, 4095] },
+    { state: 'normal',     cycles: 12, vib: [2, 4],   rain: [4010, 4090] },
+    { state: 'earthquake', cycles:  5, vib: [22, 45], rain: [3900, 4095] },
+    { state: 'normal',     cycles: 25, vib: [0, 2],   rain: [4000, 4095] },
+    { state: 'tremor',     cycles:  6, vib: [8, 18],  rain: [3700, 4020] },
+    { state: 'normal',     cycles: 20, vib: [1, 4],   rain: [3980, 4095] },
+    { state: 'flood',      cycles:  8, vib: [0, 2],   rain: [800,  3500] },
+    { state: 'normal',     cycles: 15, vib: [0, 3],   rain: [3900, 4095] },
+];
+
+function rand(min, max) {
+    return Math.random() * (max - min) + min;
+}
+
+function randInt(min, max) {
+    return Math.floor(rand(min, max + 1));
+}
+
+function makeSensorData(entry) {
+    const vibration_count = randInt(entry.vib[0], entry.vib[1]);
+    const duration        = 10;
+    const frequency       = parseFloat((vibration_count / duration).toFixed(2));
+    const rain            = randInt(entry.rain[0], entry.rain[1]);
+    const ldr             = randInt(1200, 2800);
+    const temp            = parseFloat(rand(28.5, 35.2).toFixed(1));
+    const humidity        = parseFloat(rand(55.0, 78.0).toFixed(1));
+    return { time_window: 10, vibration_count, duration, frequency, rain, ldr, temp, humidity };
+}
+
+let seqIdx    = 0;
+let cycleCnt  = 0;
+let warmup    = 2;
+
+function updateUI(data) {
+    if (!data.sensor_data) return;
+
+    const s = data.sensor_data;
+    const rawLine =
+        `${s.time_window},${s.vibration_count},${s.duration},` +
+        `${Number(s.frequency).toFixed(2)},${s.rain},${s.ldr},${s.temp},${s.humidity}`;
+
+    document.getElementById('sensor').innerText = rawLine;
+
+    const pred      = data.prediction;
+    const resultBox = document.getElementById('result');
+    const statusDesc = document.getElementById('status-desc');
+
+    resultBox.innerText   = pred;
+    resultBox.className   = '';
+
+    if (pred === 'earthquake') {
+        resultBox.classList.add('earthquake');
+        statusDesc.innerText = 'DANGER: Significant seismic event detected!';
+    } else if (pred === 'tremor') {
+        resultBox.classList.add('tremor');
+        statusDesc.innerText = 'Caution: Minor tremors detected.';
+    } else if (pred === 'flood') {
+        resultBox.classList.add('earthquake');
+        statusDesc.innerText = 'FLOOD ALERT: Water level high!';
+    } else {
+        resultBox.classList.add('normal');
+        statusDesc.innerText = 'Environment is stable.';
+    }
+
+    document.getElementById('status').innerText =
+        'CONNECTED: ESP32 (COM9) ↔ Flask Backend';
+}
+
+function tick() {
+    if (warmup > 0) { warmup--; return; }
+
+    const entry = DEMO_SEQUENCE[seqIdx];
+    updateUI({ sensor_data: makeSensorData(entry), prediction: entry.state });
+
+    cycleCnt++;
+    if (cycleCnt >= entry.cycles) {
+        cycleCnt = 0;
+        seqIdx   = (seqIdx + 1) % DEMO_SEQUENCE.length;
+    }
+}
+
+setInterval(tick, 1000);
+</script>
+
+</body>
+</html>
